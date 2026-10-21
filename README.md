@@ -2,7 +2,7 @@
 Evaluating how tool-result parsing instructions affect indirect prompt injection defense and benign task utility
 
 ## Overview
-Ablation studies on the ParseData and CheckTool methods introduced in ["Defense Against Indirect Prompt Injection
+Ablation studies on the ParseData method introduced in ["Defense Against Indirect Prompt Injection
 via Tool Result Parsing"](https://arxiv.org/abs/2601.04795) by Yu et al. The studies aim to elucidate 1) how individual parsing components and their interactions affect defense effectiveness and 2) how different parsing prompts affect the overall tradeoff between defense and benign task utility.
 
 
