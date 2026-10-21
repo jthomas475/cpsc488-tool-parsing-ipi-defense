@@ -17,4 +17,8 @@ three-component configuration) of the prompts to be studied, which will address 
 Currently developing parsedata-pilot. Will update with progress
 
 
-## 
+## Setup
+Run the following terminal command to clone the agentdojo tool-result-extract branch and access necessary source code for the present study: "git clone --branch tool-result-extract --single-branch https://github.com/qiang-yu/agentdojo.git parsedata-ablation"
+
+Place this in directory titled external, which should exist in the root directory of the branch (otherwise, update .gitignore to ensure clone isn't tracked)
+
