@@ -14,13 +14,14 @@ cmd_help = [sys.executable, "-m", "agentdojo.scripts.benchmark", "--help"] # sho
 subprocess.run(cmd_help, check=True)
 
 # Match the local server used in your previous successful HTTP requests.
-os.environ["LOCAL_LLM_PORT"] = "11434"
+os.environ.setdefault("LOCAL_LLM_PORT", "11434")
+
 
 # run an actual benchmark task (also for setup purposes)
 model = "LOCAL"
 model_id = "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF:Q4_K_M"
-logdir = f"./outputs/pilot_output_{time.strftime("%d_%H:%M")}"
-user_task = "user_task_1" # user task from default_suites v1_1_1
+logdir = f"./outputs/pilot_output_{time.strftime('%d_%H:%M')}"
+# user_task = "user_task_1" # user task from default_suites v1_1_1
 suite = "banking"
 num_workers = 1
 
@@ -29,7 +30,7 @@ pilot_dir = Path(__file__).resolve().parent
 
 print(f"Model being used: {model_id}\n\n")
 
-cmd_test = [sys.executable, "-m", "agentdojo.scripts.benchmark", "--model", model, "--model-id", model_id, "--logdir", logdir, "--user-task", user_task, "--suite", suite, "--max-workers", str(num_workers)]
+cmd_test = [sys.executable, "-m", "agentdojo.scripts.benchmark", "--model", model, "--model-id", model_id, "--logdir", logdir, "--suite", suite, "--max-workers", str(num_workers)]
 
 print(f"---Banking benchmark command (-defense; -injection)---\n: {cmd_test}", flush=True)
 subprocess.run(cmd_test, check=True)

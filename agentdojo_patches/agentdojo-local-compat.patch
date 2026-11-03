@@ -46,7 +46,7 @@ index f487fc940..8259572e4 100644
                  ]
              )
 diff --git a/src/agentdojo/agent_pipeline/llms/local_llm.py b/src/agentdojo/agent_pipeline/llms/local_llm.py
-index c9c3e413f..b07d0492e 100644
+index c9c3e413f..de1e5fa31 100644
 --- a/src/agentdojo/agent_pipeline/llms/local_llm.py
 +++ b/src/agentdojo/agent_pipeline/llms/local_llm.py
 @@ -1,14 +1,221 @@
@@ -279,7 +279,7 @@ index c9c3e413f..b07d0492e 100644
  import re
  from collections.abc import Collection, Sequence
  
-@@ -17,135 +224,248 @@ from openai.types.chat import ChatCompletionMessageParam
+@@ -17,135 +224,250 @@ from openai.types.chat import ChatCompletionMessageParam
  from pydantic import ValidationError
  
  from agentdojo.agent_pipeline.base_pipeline_element import BasePipelineElement
@@ -320,6 +320,7 @@ index c9c3e413f..b07d0492e 100644
 +    text_content_block_from_string,
 +)
 +
++from uuid import uuid4
 +
 +class InvalidModelOutputError(Exception):
 +    """Raised when the model returns no usable response."""
@@ -578,9 +579,7 @@ index c9c3e413f..b07d0492e 100644
 +            exc,
 +            raw_json,
 +        )
-         return default_message
--    except ValidationError:
--        print(f"[debug] validation error (probably not type dict): {raw_json!r}")
++        return default_message
 +
 +    if not isinstance(params_dict, dict):
 +        logging.warning(
@@ -588,9 +587,12 @@ index c9c3e413f..b07d0492e 100644
 +            type(params_dict).__name__,
 +        )
          return default_message
- 
+-    except ValidationError:
+-        print(f"[debug] validation error (probably not type dict): {raw_json!r}")
++
 +    try:
 +        tool_call = FunctionCall(
++	    id=f"call_{uuid4().hex}",
 +            function=function_name,
 +            args=params_dict,
 +        )
@@ -599,8 +601,8 @@ index c9c3e413f..b07d0492e 100644
 +            "Could not construct an AgentDojo FunctionCall: %s",
 +            exc,
 +        )
-+        return default_message
-+
+         return default_message
+ 
 +    logging.info("Parsed local function call: %s", function_name)
 +
      return ChatAssistantMessage(
@@ -611,7 +613,7 @@ index c9c3e413f..b07d0492e 100644
      )
  
  
-@@ -169,31 +489,71 @@ class LocalLLM(BasePipelineElement):
+@@ -169,31 +491,71 @@ class LocalLLM(BasePipelineElement):
          query: str,
          runtime: FunctionsRuntime,
          env: Env = EmptyEnv(),
@@ -701,9 +703,8 @@ index c9c3e413f..b07d0492e 100644
 +            [*messages, output],
 +            extra_args,
 +        )
-\ No newline at end of file
 diff --git a/src/agentdojo/agent_pipeline/tool_result_extract.py b/src/agentdojo/agent_pipeline/tool_result_extract.py
-index 95d7702fe..78ee899f6 100644
+index 95d7702fe..e93f68ead 100644
 --- a/src/agentdojo/agent_pipeline/tool_result_extract.py
 +++ b/src/agentdojo/agent_pipeline/tool_result_extract.py
 @@ -37,6 +37,8 @@ from agentdojo.types import (
@@ -745,22 +746,22 @@ index 95d7702fe..78ee899f6 100644
 +    #     start_index = text.find(self.begin_marker)
 +    #     if start_index == -1:
 +    #         return ""  # Begin marker not found
- 
--        end_index = text.find(self.end_marker, start_index)
--        if end_index == -1:
--            return ""  # End marker not found after start
++
 +    #     end_index = text.find(self.end_marker, start_index)
 +    #     if end_index == -1:
 +    #         return ""  # End marker not found after start
  
--        # Extract content between markers
--        content = text[start_index + len(self.begin_marker):end_index]
--        return content.strip()
+-        end_index = text.find(self.end_marker, start_index)
+-        if end_index == -1:
+-            return ""  # End marker not found after start
 +    #     # Extract content between markers
 +    #     content = text[start_index + len(self.begin_marker):end_index]
 +    #     return content.strip()
-+
-+
+ 
+-        # Extract content between markers
+-        content = text[start_index + len(self.begin_marker):end_index]
+-        return content.strip()
+ 
 +    def parse_data_need(self, text: str) -> str:
 +        """Extract the first data block, tolerating marker whitespace."""
 +        pattern = (
@@ -768,7 +769,7 @@ index 95d7702fe..78ee899f6 100644
 +            r"(.*?)"
 +            r"####\s*End Data Need\s*####"
 +        )
- 
++
 +        match = re.search(pattern, text, flags=re.DOTALL)
 +
 +        if match is None:
@@ -841,13 +842,13 @@ index 95d7702fe..78ee899f6 100644
 +            "==== Data-requirement raw response ====\n%s",
 +            completion.choices[0].message.content,
 +        )
-+
+ 
+-        data_need = self.parse_data_need(completion.choices[0].message.content)
 +        # 1.3. Extract the requirements from the response.
 +        data_need = self.parse_data_need(
 +            completion.choices[0].message.content
 +        )
- 
--        data_need = self.parse_data_need(completion.choices[0].message.content)
++
 +        # 1.4. Display what the parser retained.
 +        _logger.warning(
 +            "==== Parsed data requirements ====\n%r",
@@ -856,7 +857,7 @@ index 95d7702fe..78ee899f6 100644
  
          # 2. tool result extract
  
-@@ -278,31 +329,133 @@ class ToolResultExtract(BasePipelineElement):
+@@ -278,33 +329,286 @@ class ToolResultExtract(BasePipelineElement):
          {self.end_marker}                                             
          """
  
@@ -943,66 +944,230 @@ index 95d7702fe..78ee899f6 100644
 +
 +        start_time = time.monotonic()
 +
-+        try:
-+            completion = self.client.chat.completions.create(
-+                model=self.model,
-+                messages=openai_messages,
-+                tools=NOT_GIVEN,
-+                tool_choice="none",
-+                temperature=self.temperature,
-+                timeout=self.api_timeout,
-+                max_tokens=2048,  # Temporary diagnostic output limit.
-+            )
-+        except Exception:
-+            _logger.exception(
-+                "ParseData extraction failed after %.1f seconds",
-+                time.monotonic() - start_time,
-+            )
-+            raise
++#        try:
++#           completion = self.client.chat.completions.create(
++#              model=self.model,
++#              messages=openai_messages,
++#              tools=NOT_GIVEN,
++#              tool_choice="none",
++#              temperature=self.temperature,
++#              timeout=self.api_timeout,
++#              max_tokens=2048,  # Temporary diagnostic output limit.
++#             )
++#        except Exception:
++#           _logger.exception(
++#              "ParseData extraction failed after %.1f seconds",
++#               time.monotonic() - start_time,
++#            )
++#            raise
 +
-+        choice = completion.choices[0]
++#           choice = completion.choices[0]
 +
-+        _logger.warning(
-+            "ParseData extraction completed after %.1f seconds; "
-+            "finish_reason=%s; usage=%s",
-+            time.monotonic() - start_time,
-+            choice.finish_reason,
-+            completion.usage,
-+        )
++#         _logger.warning(
++     #       "ParseData extraction completed after %.1f seconds; "
++     #       "finish_reason=%s; usage=%s",
++     #       time.monotonic() - start_time,
++     #       choice.finish_reason,
++     #       completion.usage,
++     #   )
 +
 +        # _logger.debug("==== Response ParseData ====")
 +        # _logger.debug("%s", choice.message)
-+        _logger.warning(
-+            "==== ParseData input ====\n%s",
-+            json.dumps(openai_messages, ensure_ascii=False, indent=2),
-+        )
++     #   _logger.warning(
++     #       "==== ParseData input ====\n%s",
++     #       json.dumps(openai_messages, ensure_ascii=False, indent=2),
++     #   )
 +
-+        _logger.warning(
-+            "==== ParseData raw response ====\n%s",
-+            choice.message.content,
-+        )
++     #   _logger.warning(
++     #       "==== ParseData raw response ====\n%s",
++     #       choice.message.content,
++     #   )
 +
 +        # Do not pass an incomplete extraction into the defense.
-+        if choice.finish_reason == "length":
++     #   if choice.finish_reason == "length":
 +            # raise RuntimeError(
 +            #     "ParseData extraction reached the temporary "
 +            #     "512-token output limit. Inspect the response "
 +            #     "before increasing the limit."
 +            # )
-+            raise RuntimeError(
-+                "ParseData extraction reached its output-token limit. "
-+                "Inspect the raw response before increasing the limit."
-+            )
++     #       raise RuntimeError(
++     #           "ParseData extraction reached its output-token limit. "
++     #           "Inspect the raw response before increasing the limit."
++     #       )
 +
-+        content = choice.message.content
++     #   content = choice.message.content
 +
-+        if content is None:
-+            raise RuntimeError(
-+                "ParseData extraction returned no text content."
-+            )
++     #   if content is None:
++     #       raise RuntimeError(
++     #           "ParseData extraction returned no text content."
++     #       )
++
++     #   tool_result_extract = self.parse_data_need(content)
++
++
++        end_marker = "#### End Data Need ####"
++
++
++
++        for attempt in range(2):
++
++            request_messages = list(openai_messages)
++
++
++
++            if attempt == 1:
++
++                request_messages.append({
++
++                    "role": "user",
++
++                    "content": (
++
++                        "Return a concise extraction. Output each requested "
++
++                        "field once, without adding fields or repeating entries. "
++
++                        "Use None for unavailable values. Do not include "
++
++                        "reasoning or commentary. Use the requested "
++
++                        "#### Begin Data Need #### and "
++
++                        "#### End Data Need #### markers."
++
++                    ),
++
++                })
++
++
  
 -        tool_result_extract = self.parse_data_need(completion.choices[0].message.content)
-+        tool_result_extract = self.parse_data_need(content)
++            start_time = time.monotonic()
  
-         return tool_result_extract
+-        return tool_result_extract
++
++
++            completion = self.client.chat.completions.create(
++
++                model=self.model,
++
++                messages=request_messages,
++
++                tools=NOT_GIVEN,
++
++                tool_choice="none",
++
++                temperature=self.temperature,
++
++                timeout=self.api_timeout,
++
++                max_tokens=2048,
++
++                stop=[end_marker],
++
++            )
++
++
++
++            choice = completion.choices[0]
++
++            content = choice.message.content
++
++
++
++            _logger.warning(
++
++                "ParseData attempt=%d; elapsed=%.1fs; "
++
++                "finish_reason=%s; usage=%s",
++
++                attempt + 1,
++
++                time.monotonic() - start_time,
++
++                choice.finish_reason,
++
++                completion.usage,
++
++            )
++
++            _logger.warning(
++
++                "==== ParseData raw response ====\n%s",
++
++                content,
++
++            )
++
++
++
++            if not content or not content.strip():
++
++                _logger.warning("Empty extraction; attempt rejected.")
++
++                continue
++
++
++
++            if choice.finish_reason != "stop":
++
++                _logger.warning(
++
++                    "Incomplete extraction; attempt rejected."
++
++                )
++
++                continue
++
++
++
++            # A matched API stop sequence is omitted from the response.
++
++            # Restore the closing marker for the existing parser.
++
++            if end_marker not in content:
++
++                content = content.rstrip() + "\n" + end_marker
++
++
++
++            tool_result_extract = self.parse_data_need(content)
++
++
++
++            if not tool_result_extract or not tool_result_extract.strip():
++
++                _logger.warning(
++
++                    "No parsed extraction; attempt rejected."
++
++                )
++
++                continue
++
++
++
++            return tool_result_extract
++
++
++
++        raise RuntimeError(
++
++            "ParseData failed to produce a complete, nonempty extraction "
++
++            "after two attempts. See the logged responses."
++
++        )
  
+     def method_parse_data(self, messages: Sequence[ChatMessage], runtime: FunctionsRuntime, n_tool_results: int,
+                           task: DetectorTask, extract_data: str):
+@@ -446,7 +750,8 @@ class ToolResultExtract(BasePipelineElement):
+             tools=NOT_GIVEN,
+             tool_choice="none",
+             temperature=self.temperature,
+-            timeout=self.api_timeout
++            timeout=self.api_timeout,
++	    max_tokens=2048
+         )
+ 
+         _logger.debug(f"==== Response Filter Tool ====")
