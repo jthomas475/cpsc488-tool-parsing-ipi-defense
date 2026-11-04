@@ -4,19 +4,21 @@ __pycache__/
 
 *.pyc
 
-methods/parsedata-pilot/outputs/*
+methods/parsedata-pilot/outputs/outputs_jthomas475/*
 
-!methods/parsedata-pilot/outputs/baseline_benign_20261102_2132/
+!methods/parsedata-pilot/outputs/outputs_jthomas475/testing/
+methods/parsedata-pilot/outputs/outputs_jthomas475/testing/*
 
-!methods/parsedata-pilot/outputs/defense_benign_20261103_103013/
+!methods/parsedata-pilot/outputs/outputs_jthomas475/testing/baseline_benign_20261102_2132/
+!methods/parsedata-pilot/outputs/outputs_jthomas475/testing/defense_benign_20261103_103013/
+!methods/parsedata-pilot/outputs/outputs_jthomas475/testing/attack_baseline_20261102_223223/
+!methods/parsedata-pilot/outputs/outputs_jthomas475/testing/defense_injection_20261103_155956/
 
-!methods/parsedata-pilot/outputs/attack_baseline_20261102_223223/
+methods/parsedata-pilot/outputs/outputs_shailen19/*
+!methods/parsedata-pilot/outputs/outputs_shailen19/.gitkeep
 
-!methods/parsedata-pilot/outputs/defense_injection_20261103_155956/
-
-methods/parsedata-pilot/outputs/baseline_benign_20261102_2132/*
-
-!methods/parsedata-pilot/outputs/baseline_benign_20261102_2132/local-NoDefence/
+methods/parsedata-pilot/outputs/outputs_deannadecarlo/*
+!methods/parsedata-pilot/outputs/outputs_deannadecarlo/.gitkeep
 
 ollama*.log
 
