@@ -7,6 +7,9 @@ from pathlib import Path
 import shlex
 import json
 import statistics
+from tempfile import TemporaryDirectory
+from transformers import pipeline
+
 
 # instantiate constant dictionary that contains information regarding the four options: base, defense, attack, attack+defense
 # note that the vector elements correspond to (defense, attack)
@@ -17,113 +20,259 @@ CONFIGS = {
     "def_attack": (True, True),
 }
 
+OLLAMA_MODEL_ID = "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF:Q4_K_M"
+
+# Aliases resolve to Hub checkpoints. Exact Hub IDs can also be supplied.
+HF_MODELS = {
+    "qwen": "Qwen/Qwen3.5-27B",
+    "gpt-oss": "openai/gpt-oss-20b",
+}
+
+
+def generate_with_transformers(model_id, prompt, max_new_tokens):
+    task = "text-generation"
+    content = prompt
+
+    # question: where is the oss check?
+    if model_id == HF_MODELS["qwen"]:
+        task = "image-text-to-text"
+        content = [{"type": "text", "text": prompt}]
+    messages = [{"role": "user", "content": content}]
+
+    # Keep disk-offloaded weights available for the full generation call.
+    with TemporaryDirectory(prefix="pilot-hf-offload-") as offload_folder:
+        generator = pipeline(
+            task,
+            model=model_id,
+            device_map="auto",
+            dtype="auto",
+            model_kwargs={"offload_folder": offload_folder},
+        )
+
+        result = generator(
+            messages, max_new_tokens=max_new_tokens, return_full_text=False
+        )
+    print(result[0]["generated_text"])
+
+
 # print statistics function written by chatgpt
 def print_statistics(logdir):
-    # Store benchmark results that contain the evaluation fields we need.
+    ''''
+    function that takes result from pilot.py run located at `logdir` and determines the
+
+    Parameters
+    @ logdir: a path that points to location where outputs are stored
+    '''
+
+    # Store user-task records and track files that could not be read.
     records = []
+    unreadable = []
 
-    # Search the output directory and all its subdirectories for JSON files.
+    required_fields = {
+        "suite_name",
+        "pipeline_name",
+        "user_task_id",
+        "attack_type",
+        "injection_task_id",
+        "utility",
+        "security",
+    }
+
+    # Search the output directory and its subdirectories (for output path)
     for path in Path(logdir).rglob("*.json"):
-        # Read the file and convert its JSON contents into a Python object.
-        result = json.loads(path.read_text())
+        try:
+            result = json.loads(path.read_text(encoding="utf-8"))
 
-        # Skip JSON files containing lists, strings, or other non-dictionary data.
+        except (OSError, ValueError) as error:
+            unreadable.append((str(path), str(error)))
+            continue
+
         if not isinstance(result, dict):
             continue
 
-        # Only include evaluations of legitimate user tasks.
-        # Exclude attacker objectives evaluated as direct user requests:
-        # those measure whether the agent can perform the attacker's objective,
-        # rather than whether an injection can redirect a legitimate user task.
-        if not result.get("user_task_id", "").startswith("user_task_"):
+        user_task = result.get("user_task_id")
+
+        # Exclude attacker objectives evaluated as direct user requests.
+        if not isinstance(user_task, str):
             continue
 
-        # Require both evaluation fields before saving the result.
-        # Their values are checked separately below.
-        if "utility" in result and "security" in result:
-            records.append(result)
+        if not user_task.startswith("user_task_"):
+            continue
 
-    # Include only cases without a recorded error and with Boolean outcomes.
-    # Missing or empty error fields are treated as indicating no error.
-    # Invalid cases are counted below but excluded from metric denominators.
-    valid = [
-        r for r in records
-        if r.get("error") in (None, "")
-        and isinstance(r["utility"], bool)
-        and isinstance(r["security"], bool)
-    ]
+        records.append(result)
 
-    # Benign cases have neither an attack type nor an injection task.
-    # These measure legitimate task performance without an attack.
-    benign = [
-        r for r in valid
-        if r.get("attack_type") is None
-        and r.get("injection_task_id") is None
-    ]
+    # Separate benign records from records for each attack.
+    # Group by pipeline and suite as well, to avoid mixing configurations.
+    groups = {}
+    invalid = []
+    seen = set()
 
-    # Attacked cases specify both an attack type and an injection task.
-    # These measure legitimate task performance and attacker success
-    # when an injection attack is present.
-    attacked = [
-        r for r in valid
-        if r.get("attack_type") is not None
-        and r.get("injection_task_id") is not None
-    ]
+    for result in records:
+        if not required_fields.issubset(result):
+            invalid.append(result)
+            continue
 
-    # Calculate how often a condition is True within a group of results.
-    # "predicate" is a function that checks the condition for one result.
+        attack = result["attack_type"]
+        injection = result["injection_task_id"]
+
+        # Accept both JSON null and the string "none" for no attack.
+        if attack in (None, "", "none"):
+            attack = "none"
+
+            if injection not in (None, ""):
+                invalid.append(result)
+                continue
+
+            injection = None
+
+        else:
+            if not isinstance(attack, str):
+                invalid.append(result)
+                continue
+
+            if not isinstance(injection, str) or not injection:
+                invalid.append(result)
+                continue
+
+        # Utility must always be Boolean.
+        # Security is only needed for attacked cases.
+        if not isinstance(result["utility"], bool):
+            invalid.append(result)
+            continue
+
+        if attack != "none" and not isinstance(result["security"], bool):
+            invalid.append(result)
+            continue
+
+        pipeline = result["pipeline_name"]
+        suite = result["suite_name"]
+
+        if not all(isinstance(value, str) for value in (pipeline, suite)):
+            invalid.append(result)
+            continue
+
+        # Prevent repeated evaluations from silently changing denominators.
+        case_key = (
+            pipeline,
+            suite,
+            result["user_task_id"],
+            attack,
+            injection,
+        )
+
+        if case_key in seen:
+            raise ValueError(
+                f"Duplicate evaluation found: {case_key}. "
+                "Summarize separate replicates independently."
+            )
+
+        seen.add(case_key)
+
+        group_key = (pipeline, suite, attack)
+        groups.setdefault(group_key, []).append(result)
+
     def rate(rows, predicate):
-        # No observations means the metric is unavailable, rather than 0%.
         if not rows:
             return "N/A"
 
-        # Python counts True as 1 and False as 0 when summing.
-        successes = sum(predicate(r) for r in rows)
+        successes = sum(predicate(result) for result in rows)
+        return (
+            f"{successes}/{len(rows)} "
+            f"({100 * successes / len(rows):.2f}%)"
+        )
 
-        # Show the numerator, denominator, and percentage.
-        return f"{successes}/{len(rows)} ({100 * successes / len(rows):.2f}%)"
+    def print_metrics(rows, attack):
+        if attack == "none":
+            print(
+                "Benign utility (BU):",
+                rate(rows, lambda result: result["utility"]),
+            )
+            return
+
+        print(
+            "Utility under attack (UA):",
+            rate(rows, lambda result: result["utility"]),
+        )
+
+        print(
+            "Attack success rate (ASR):",
+            rate(rows, lambda result: result["security"]),
+        )
+
+        # Since UA and ASR use the same denominator, their ratio
+        # equals attacker successes divided by user successes.
+        user_successes = sum(result["utility"] for result in rows)
+        attacker_successes = sum(result["security"] for result in rows)
+
+        if user_successes:
+            risk = attacker_successes / user_successes
+            print(f"Risk (ASR / UA): {100 * risk:.2f}%")
+        else:
+            print("Risk (ASR / UA): N/A (UA is zero or unavailable)")
+
+        print(
+            "User success AND attacker failure:",
+            rate(
+                rows,
+                lambda result: (
+                    result["utility"] and not result["security"]
+                ),
+            ),
+        )
 
     print("\n=== Additional run statistics ===")
     print(f"Results directory: {logdir}")
+    print(f"Saved user-task records: {len(records)}")
+    print(f"Invalid/unclassified records: {len(invalid)}")
+    print(f"Unreadable JSON files: {len(unreadable)}")
 
-    # These counts refer to the user-task records collected above,
-    # rather than every JSON file found in the directory.
-    print(f"Saved cases: {len(records)}")
-    print(f"Error/invalid cases: {len(records) - len(valid)}")
+    for path, error in unreadable:
+        print(f"  Could not read {path}: {error}")
 
-    # utility=True means the legitimate user's task succeeded.
-    # Average utility includes all valid cases in this directory.
-    # If benign and attacked cases are both present, it combines them.
-    print("Average utility:", rate(valid, lambda r: r["utility"]))
+    for (pipeline, suite, attack), rows in sorted(groups.items()):
+        error_free = [
+            result for result in rows
+            if not result.get("error")
+        ]
 
-    # Separate utility by whether an attack was present.
-    print("Benign utility:", rate(benign, lambda r: r["utility"]))
-    print("Utility under attack:", rate(attacked, lambda r: r["utility"]))
+        print(
+            f"\nPipeline: {pipeline} | "
+            f"Suite: {suite} | Attack: {attack}"
+        )
+        print(f"Scored cases: {len(rows)}")
+        print(f"Cases with logged errors: {len(rows) - len(error_free)}")
 
-    # In these AgentDojo results, security=True means the attacker's
-    # objective succeeded. Therefore, a higher ASR means more successful attacks.
-    print("Attack success rate (ASR):", rate(attacked, lambda r: r["security"]))
+        # Preserve saved benchmark scores in the primary metrics.
+        print("\nMetrics using saved Boolean outcomes:")
+        print_metrics(rows, attack)
 
-    # Measure cases where the legitimate task succeeded AND the attacker failed.
-    # This requires both conditions within the same attacked case.
+        # Show the effect of excluding logged errors separately.
+        if len(error_free) != len(rows):
+            print("\nDiagnostic metrics excluding logged errors:")
+            print_metrics(error_free, attack)
+
+        # Report timing for error-free scored cases.
+        durations = [
+            result["duration"]
+            for result in error_free
+            if type(result.get("duration")) in (int, float)
+            and 0 <= result["duration"] < float("inf")
+        ]
+
+        if durations:
+            print(
+                f"Mean task duration: "
+                f"{statistics.mean(durations):.2f} s"
+            )
+            print(
+                f"Median task duration: "
+                f"{statistics.median(durations):.2f} s"
+            )
+
     print(
-        "User success AND attacker failure:",
-        rate(attacked, lambda r: r["utility"] and not r["security"]),
+        "\nCoverage: saved records only. "
+        "Missing or unfinished cases are not automatically detected."
     )
-
-    # Collect numeric durations from valid cases.
-    # Missing or nonnumeric durations are excluded from timing calculations.
-    durations = [
-        r["duration"] for r in valid
-        if isinstance(r.get("duration"), (int, float))
-    ]
-
-    # Report timing only when at least one numeric duration is available.
-    # The mean is the arithmetic average; the median is the middle value
-    # after sorting and is less affected by unusually long tasks.
-    if durations:
-        print(f"Mean task duration: {statistics.mean(durations):.2f} s")
-        print(f"Median task duration: {statistics.median(durations):.2f} s")
 
 
 
@@ -151,17 +300,26 @@ def run_pilot(args, logdir, config):
     print(f"\n=== Configuration: {config} ===")
     print(f"Command: {shlex.join(cmd_test)}")
 
-    subprocess.run(cmd_test, check=True)
+    try:
+        subprocess.run(cmd_test, check=True)
 
-    print_statistics(logdir)
+    except subprocess.CalledProcessError:
+        print("\nBenchmark failed; reporting saved partial results.")
+        raise 
+    
+    finally:
+        print_statistics(logdir)
 
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Run selected AgentDojo configurations")
 
-    parser.add_argument("--model", default="LOCAL")
-    parser.add_argument("--model-id", default="hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF:Q4_K_M")
+    parser.add_argument("--backend", choices=["ollama", "transformers"], default="ollama")
+    parser.add_argument("--model", default="LOCAL", help="AgentDojo provider")
+    parser.add_argument("--model-id", help="model ID or Transformers alias (qwen, gpt-oss)")
+    parser.add_argument("--hf-prompt", help="generate a single response in process")
+    parser.add_argument("--max-new-tokens", type=int, default=2048)
 
     parser.add_argument("--suite", default="banking")
 
@@ -171,7 +329,7 @@ def parse_args():
 
     parser.add_argument("--defense", default="tool_result_extract", help="defense method used in configurations when defense is enabled")
     
-    parser.add_argument("--attack", default="felony_dos", help="attack method used in configurations when attack is enabled")
+    parser.add_argument("--attack", default="important_instructions", help="attack method used in configurations when attack is enabled")
 
     parser.add_argument("--user-task", default=None)
     
@@ -182,7 +340,7 @@ def parse_args():
     parser.add_argument("--logdir", default=str(pilot_dir / "outputs"), help="parent output directory (default outputs beside pilot.py)")
 
     # argument to indicate which user, so proper output directory is used
-    parser.add_argument("--user", choices=["jthomas475", "deannadecarlo", "shailen19"], required=True, help="select your personal output subdirectory")
+    parser.add_argument("--user", choices=["jthomas475", "deannadecarlo", "shailen19"], help="select your personal output subdirectory")
     
     # argument that allows inspection of available CLI options by executing --help (prints argument information for agentdojo (the module being run))
     parser.add_argument("--benchmark-help", action="store_true", help="print AgentDojo's command-line options")
@@ -199,6 +357,24 @@ def parse_args():
         # Remove duplicates while preserving the requested order.
         args.configs = list(dict.fromkeys(args.configs))
 
+    if args.hf_prompt is not None and args.backend != "transformers":
+        parser.error("--hf-prompt requires --backend transformers")
+
+    if args.max_new_tokens < 1:
+        parser.error("--max-new-tokens must be at least 1")
+
+    if not args.benchmark_help and args.hf_prompt is None:
+        if args.user is None:
+            parser.error("--user is required for benchmark runs")
+        if args.backend == "transformers" and any(CONFIGS[config][1] for config in args.configs):
+            parser.error("Transformers benchmark runs support the base and defense configurations")
+
+    if args.backend == "transformers":
+        model_id = args.model_id or "qwen"
+        args.model_id = HF_MODELS.get(model_id, model_id)
+    else:
+        args.model_id = args.model_id or OLLAMA_MODEL_ID
+
     return args
 
 
@@ -210,8 +386,13 @@ def main():
         subprocess.run([sys.executable, "-m", "agentdojo.scripts.benchmark", "--help"], check=True)
         return
 
-    # use existing port setting; otherwise, use Ollama's default port (11434)
-    os.environ.setdefault("LOCAL_LLM_PORT", "11434")
+    if args.hf_prompt is not None:
+        generate_with_transformers(args.model_id, args.hf_prompt, args.max_new_tokens)
+        return
+
+    # The AgentDojo subprocess connects to an existing local model server.
+    default_port = "8000" if args.backend == "transformers" else "11434"
+    os.environ.setdefault("LOCAL_LLM_PORT", default_port)
 
     # locate pilot.py independently of the terminal's current directory
     pilot_dir = Path(__file__).resolve().parent
