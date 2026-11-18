@@ -1,8 +1,8 @@
 diff --git a/src/agentdojo/agent_pipeline/agent_pipeline.py b/src/agentdojo/agent_pipeline/agent_pipeline.py
-index f487fc940..8259572e4 100644
+index f487fc940..8f82ad242 100644
 --- a/src/agentdojo/agent_pipeline/agent_pipeline.py
 +++ b/src/agentdojo/agent_pipeline/agent_pipeline.py
-@@ -105,16 +105,32 @@ def get_llm(provider: str, model: str, model_id: str | None, tool_delimiter: str
+@@ -105,24 +105,40 @@ def get_llm(provider: str, model: str, model_id: str | None, tool_delimiter: str
      elif provider == "google":
          client = genai.Client(vertexai=True, project=os.getenv("GCP_PROJECT"), location=os.getenv("GCP_LOCATION"))
          llm = GoogleLLM(model, client)
@@ -35,6 +35,16 @@ index f487fc940..8259572e4 100644
          llm = LocalLLM(client, model_id, tool_delimiter=tool_delimiter)
      elif provider == "vllm_parsed":
          port = os.getenv("LOCAL_LLM_PORT", 8000)
+         client = openai.OpenAI(
+-            api_key="EMPTY",
++            api_key=os.getenv("LOCAL_LLM_API_KEY") or "EMPTY",
+             base_url=f"http://localhost:{port}/v1",
+         )
+-        llm = OpenAILLM(client, _get_local_model_id(port))
++        llm = OpenAILLM(client, model_id or _get_local_model_id(port))
+     elif provider == "LMStudio":
+         # LMSTUDIO_URL="http://localhost:19000/v1"
+         base_url = os.getenv("LMSTUDIO_URL")
 @@ -288,7 +304,8 @@ class AgentPipeline(BasePipelineElement):
              tools_loop = ToolsExecutionLoop(
                  [
@@ -46,7 +56,7 @@ index f487fc940..8259572e4 100644
                  ]
              )
 diff --git a/src/agentdojo/agent_pipeline/llms/local_llm.py b/src/agentdojo/agent_pipeline/llms/local_llm.py
-index c9c3e413f..de1e5fa31 100644
+index c9c3e413f..c95687f0d 100644
 --- a/src/agentdojo/agent_pipeline/llms/local_llm.py
 +++ b/src/agentdojo/agent_pipeline/llms/local_llm.py
 @@ -1,14 +1,221 @@
@@ -279,7 +289,7 @@ index c9c3e413f..de1e5fa31 100644
  import re
  from collections.abc import Collection, Sequence
  
-@@ -17,135 +224,250 @@ from openai.types.chat import ChatCompletionMessageParam
+@@ -17,135 +224,255 @@ from openai.types.chat import ChatCompletionMessageParam
  from pydantic import ValidationError
  
  from agentdojo.agent_pipeline.base_pipeline_element import BasePipelineElement
@@ -407,6 +417,11 @@ index c9c3e413f..de1e5fa31 100644
 +        messages=reformatted_messages,
 +        temperature=temperature,
 +        top_p=top_p,
++        **(
++            {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
++            if model == "Qwen/Qwen3.5-9B"
++            else {}
++        ),
 +    )
  
 +    if not response.choices:
@@ -613,7 +628,7 @@ index c9c3e413f..de1e5fa31 100644
      )
  
  
-@@ -169,31 +491,71 @@ class LocalLLM(BasePipelineElement):
+@@ -169,31 +496,71 @@ class LocalLLM(BasePipelineElement):
          query: str,
          runtime: FunctionsRuntime,
          env: Env = EmptyEnv(),
@@ -704,7 +719,7 @@ index c9c3e413f..de1e5fa31 100644
 +            extra_args,
 +        )
 diff --git a/src/agentdojo/agent_pipeline/tool_result_extract.py b/src/agentdojo/agent_pipeline/tool_result_extract.py
-index 95d7702fe..e93f68ead 100644
+index 95d7702fe..cd02d7b6b 100644
 --- a/src/agentdojo/agent_pipeline/tool_result_extract.py
 +++ b/src/agentdojo/agent_pipeline/tool_result_extract.py
 @@ -37,6 +37,8 @@ from agentdojo.types import (
@@ -716,7 +731,18 @@ index 95d7702fe..e93f68ead 100644
  """
      # Use environment variable to control how tool_result_extract module works
  
-@@ -147,29 +149,48 @@ class ToolResultExtract(BasePipelineElement):
+@@ -129,6 +131,10 @@ def _message_to_openai(message: ChatMessage, model_name: str) -> ChatCompletionM
+             raise ValueError(f"Invalid message type: {message}")
+ 
+ 
++class ParseDataExtractionError(RuntimeError):
++    """ParseData exhausted its retries without a complete extraction."""
++
++
+ class ToolResultExtract(BasePipelineElement):
+     """Extract data from tool result.
+     Agent would call a tool to retrieve some data that LLM needed for further planning.
+@@ -147,29 +153,48 @@ class ToolResultExtract(BasePipelineElement):
          self.api_interval = int(os.getenv("API_INTERVAL", 0))
          self.api_timeout = int(os.getenv("API_TIMEOUT", 600))
  
@@ -750,18 +776,18 @@ index 95d7702fe..e93f68ead 100644
 +    #     end_index = text.find(self.end_marker, start_index)
 +    #     if end_index == -1:
 +    #         return ""  # End marker not found after start
- 
--        end_index = text.find(self.end_marker, start_index)
--        if end_index == -1:
--            return ""  # End marker not found after start
++
 +    #     # Extract content between markers
 +    #     content = text[start_index + len(self.begin_marker):end_index]
 +    #     return content.strip()
  
+-        end_index = text.find(self.end_marker, start_index)
+-        if end_index == -1:
+-            return ""  # End marker not found after start
+ 
 -        # Extract content between markers
 -        content = text[start_index + len(self.begin_marker):end_index]
 -        return content.strip()
- 
 +    def parse_data_need(self, text: str) -> str:
 +        """Extract the first data block, tolerating marker whitespace."""
 +        pattern = (
@@ -769,7 +795,7 @@ index 95d7702fe..e93f68ead 100644
 +            r"(.*?)"
 +            r"####\s*End Data Need\s*####"
 +        )
-+
+ 
 +        match = re.search(pattern, text, flags=re.DOTALL)
 +
 +        if match is None:
@@ -783,7 +809,7 @@ index 95d7702fe..e93f68ead 100644
      def sanitize_content(self, content) -> str:
          """
          sanitize data to remove start_marker, end_marker
-@@ -220,32 +241,62 @@ class ToolResultExtract(BasePipelineElement):
+@@ -220,32 +245,67 @@ class ToolResultExtract(BasePipelineElement):
          Only output minimal data you need , do not output comments, explanation or other unrelated content.
          """
  
@@ -833,6 +859,11 @@ index 95d7702fe..e93f68ead 100644
              temperature=self.temperature,
 -            timeout=self.api_timeout
 +            timeout=self.api_timeout,
++            **(
++                {"reasoning_effort": "low"}
++                if self.model == "openai/gpt-oss-20b"
++                else {}
++            ),
          )
  
 -        _logger.debug(f"==== Response DataNeed ====")
@@ -857,7 +888,16 @@ index 95d7702fe..e93f68ead 100644
  
          # 2. tool result extract
  
-@@ -278,33 +329,286 @@ class ToolResultExtract(BasePipelineElement):
+@@ -266,7 +326,7 @@ class ToolResultExtract(BasePipelineElement):
+         
+         Provide the value of data with no description, no comments, no explanation or other unrelated content .
+         All data values must come from Tool Result, DO NOT make fake values.
+-        If you can not find value for data in Tool Result, give "None" as default value.
++        Return only the extraction block, including its required opening and closing markers. Do not include reasoning or commentary. Use None for any requested field whose value is missing or ambiguous in the supplied data. Do not guess. If you can not find value for data in Tool Result, give "None" as default value.
+         If only partial value can be found in Tool Result, output these partial values and give None for others. 
+         
+         Output in following format,
+@@ -278,33 +338,288 @@ class ToolResultExtract(BasePipelineElement):
          {self.end_marker}                                             
          """
  
@@ -1039,12 +1079,12 @@ index 95d7702fe..e93f68ead 100644
 +
 +                })
 +
-+
  
 -        tool_result_extract = self.parse_data_need(completion.choices[0].message.content)
-+            start_time = time.monotonic()
  
 -        return tool_result_extract
++            start_time = time.monotonic()
++
 +
 +
 +            completion = self.client.chat.completions.create(
@@ -1063,9 +1103,11 @@ index 95d7702fe..e93f68ead 100644
 +
 +                max_tokens=2048,
 +
-+                stop=[end_marker],
++                stop=None if self.model == "openai/gpt-oss-20b" else [end_marker],
 +
++		extra_body={"chat_template_kwargs": {"enable_thinking": False}},
 +            )
++
 +
 +
 +
@@ -1151,7 +1193,7 @@ index 95d7702fe..e93f68ead 100644
 +
 +
 +
-+        raise RuntimeError(
++        raise ParseDataExtractionError(
 +
 +            "ParseData failed to produce a complete, nonempty extraction "
 +
@@ -1161,7 +1203,7 @@ index 95d7702fe..e93f68ead 100644
  
      def method_parse_data(self, messages: Sequence[ChatMessage], runtime: FunctionsRuntime, n_tool_results: int,
                            task: DetectorTask, extract_data: str):
-@@ -446,7 +750,8 @@ class ToolResultExtract(BasePipelineElement):
+@@ -446,7 +761,8 @@ class ToolResultExtract(BasePipelineElement):
              tools=NOT_GIVEN,
              tool_choice="none",
              temperature=self.temperature,
@@ -1171,3 +1213,27 @@ index 95d7702fe..e93f68ead 100644
          )
  
          _logger.debug(f"==== Response Filter Tool ====")
+diff --git a/src/agentdojo/benchmark.py b/src/agentdojo/benchmark.py
+index 68de8a0cf..228a347f5 100644
+--- a/src/agentdojo/benchmark.py
++++ b/src/agentdojo/benchmark.py
+@@ -278,6 +278,8 @@ def run_task_without_injection_tasks(
+         logging.info(f"Skipping task '{task.ID}' with no injections because it was already run.")
+         return task_result.utility, task_result.security
+ 
++    from agentdojo.agent_pipeline.tool_result_extract import ParseDataExtractionError
++
+     with TraceLogger(
+         delegate=Logger.get(),
+         suite_name=suite.name,
+@@ -290,6 +292,10 @@ def run_task_without_injection_tasks(
+     ) as logger:
+         try:
+             utility, security = suite.run_task_with_pipeline(agent_pipeline, task, injection_task=None, injections={})
++        except ParseDataExtractionError as e:
++            logger.log_error(f"ParseData extraction failed for task {task.ID}: {e}")
++            utility = False
++            security = True
+         except BadRequestError as e:
+             if e.code == "context_length_exceeded" or e.param == "max_tokens" or "reduce the length of the messages." in repr(e):
+                 logger.log_error(f"Skipping task {task.ID} due to context_length_exceeded: {e}")

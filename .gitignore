@@ -23,3 +23,10 @@ methods/parsedata-pilot/outputs/outputs_deannadecarlo/*
 ollama*.log
 
 externals/
+
+# Ignore generated pilot runs while preserving the existing per-user rules.
+/methods/parsedata-pilot/outputs/*
+!/methods/parsedata-pilot/outputs/outputs_jthomas475/
+!/methods/parsedata-pilot/outputs/outputs_shailen19/
+!/methods/parsedata-pilot/outputs/outputs_deannadecarlo/
+/methods/parsedata-pilot/pilot.py.*.bak

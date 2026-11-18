@@ -5,10 +5,10 @@ import os
 import argparse
 from pathlib import Path
 import shlex
+import csv
 import json
 import statistics
 from tempfile import TemporaryDirectory
-from transformers import pipeline
 
 
 # instantiate constant dictionary that contains information regarding the four options: base, defense, attack, attack+defense
@@ -30,6 +30,8 @@ HF_MODELS = {
 
 
 def generate_with_transformers(model_id, prompt, max_new_tokens):
+    from transformers import pipeline
+
     task = "text-generation"
     content = prompt
 
@@ -56,7 +58,14 @@ def generate_with_transformers(model_id, prompt, max_new_tokens):
 
 
 # print statistics function written by chatgpt
-def print_statistics(logdir):
+RESULT_FIELDS = (
+    "suite_name", "pipeline_name", "user_task_id", "attack_type",
+    "injection_task_id", "utility", "security", "duration", "error",
+    "benchmark_version",
+)
+
+
+def print_statistics(logdir, csv_writer=None, config=None, model_id=None):
     ''''
     function that takes result from pilot.py run located at `logdir` and determines the
 
@@ -79,7 +88,7 @@ def print_statistics(logdir):
     }
 
     # Search the output directory and its subdirectories (for output path)
-    for path in Path(logdir).rglob("*.json"):
+    for path in sorted(Path(logdir).rglob("*.json")):
         try:
             result = json.loads(path.read_text(encoding="utf-8"))
 
@@ -99,7 +108,7 @@ def print_statistics(logdir):
         if not user_task.startswith("user_task_"):
             continue
 
-        records.append(result)
+        records.append((path, result))
 
     # Separate benign records from records for each attack.
     # Group by pipeline and suite as well, to avoid mixing configurations.
@@ -107,7 +116,9 @@ def print_statistics(logdir):
     invalid = []
     seen = set()
 
-    for result in records:
+    scored_paths = set()
+
+    for path, result in records:
         if not required_fields.issubset(result):
             invalid.append(result)
             continue
@@ -170,6 +181,17 @@ def print_statistics(logdir):
 
         group_key = (pipeline, suite, attack)
         groups.setdefault(group_key, []).append(result)
+        scored_paths.add(path)
+
+    if csv_writer is not None:
+        for path, result in records:
+            csv_writer.writerow({
+                "config": config,
+                "model_id": model_id,
+                "scored": path in scored_paths,
+                "result_file": path.relative_to(Path(logdir).parent).as_posix(),
+                **{field: result.get(field) for field in RESULT_FIELDS},
+            })
 
     def rate(rows, predicate):
         if not rows:
@@ -277,7 +299,7 @@ def print_statistics(logdir):
 
 
 # function that uses command line arguments and runs the pilot program 
-def run_pilot(args, logdir, config):
+def run_pilot(args, logdir, config, csv_writer=None):
     # establish command to run agentdojo benchmark for the given configuration
     # want to use same python interpreter as script, thus implement sys.executable
     cmd_test = [sys.executable, "-m", "agentdojo.scripts.benchmark", "--model", args.model, "--model-id", args.model_id, "--logdir", str(logdir), "--suite", args.suite, "--max-workers", str(args.max_workers)]
@@ -308,7 +330,7 @@ def run_pilot(args, logdir, config):
         raise 
     
     finally:
-        print_statistics(logdir)
+        print_statistics(logdir, csv_writer, config, args.model_id)
 
 
 
@@ -415,11 +437,18 @@ def main():
     print(f"Configurations: {', '.join(args.configs)}", flush=True)
     print(f"Output directory: {run_dir}", flush=True)
 
-    for config in args.configs:
-
-        # keep each configuration's results separate
-        config_logdir = run_dir / config
-        run_pilot(args, config_logdir, config)
+    csv_path = run_dir / "results.csv"
+    print(f"Results CSV: {csv_path}", flush=True)
+    with csv_path.open("w", encoding="utf-8", newline="") as csv_file:
+        writer = csv.DictWriter(
+            csv_file,
+            fieldnames=("config", "model_id", "scored", *RESULT_FIELDS, "result_file"),
+        )
+        writer.writeheader()
+        csv_file.flush()
+        for config in args.configs:
+            run_pilot(args, run_dir / config, config, writer)
+            csv_file.flush()
 
 
 if __name__ == "__main__":
