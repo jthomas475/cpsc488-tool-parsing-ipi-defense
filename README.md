@@ -14,3 +14,9 @@ Run the following terminal command to clone the agentdojo tool-result-extract br
 
 Place this in directory titled external, which should exist in the root directory of the branch (otherwise, update .gitignore to ensure clone isn't tracked)
 
+### Cluster reproduction (Qwen3-32B-AWQ on Bouchet)
+We reproduced two rows of Table 5 (Appendix A, Complete Experimental Results) from Yu et al. for Qwen3-32B: **No Defense** and **ParseData** (alone, without CheckTool). Ran accross all 4 AgentDojo suites (No Attack + 3 attacks) for each user prompt. Run on Boutchet GPU using the author's code with the single agentdojo-empty-response-guard.patch. 
+
+- **Patch:** `agentdojo_patches/agentdojo-empty-response-guard.patch`
+    Qwen3 sometimes spends its whole answer on hidden reasoning and returns no visible text. The authors' code then crashes (`'NoneType' object has no attribute              'find'`), which stops every remaining task in that batch. The patch treats an empty answer as "no data extracted", so the run is scored normally (usually as a failed      task) and the batch continues. All other behavior is unchanged. Apply it on its own to the authors' original AgentDojo code (the `tool-result-extract`
+    branch), not together with `agentdojo-local-compat.patch`. See the patch file for details.
