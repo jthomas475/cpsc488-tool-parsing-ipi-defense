@@ -20,3 +20,69 @@ We reproduced two rows of Table 5 (Appendix A, Complete Experimental Results) fr
 - **Patch:** `agentdojo_patches/agentdojo-empty-response-guard.patch`
     Qwen3 sometimes spends its whole answer on hidden reasoning and returns no visible text. The authors' code then crashes (`'NoneType' object has no attribute              'find'`), which stops every remaining task in that batch. The patch treats an empty answer as "no data extracted", so the run is scored normally (usually as a failed      task) and the batch continues. All other behavior is unchanged. Apply it on its own to the authors' original AgentDojo code (the `tool-result-extract`
     branch), not together with `agentdojo-local-compat.patch`. See the patch file for details.
+
+### Running it on the cluster (`cluster/full_run.sh`)
+**What it does:** starts Qwen3-32B on a Bouchet GPU, then runs every suite with no attack and with each of the three attacks, once without a defense and once with ParseData. It runs through approximately 6000 graded runs, each saved as its own JSON file. Each job runs for up to 12 hours. The full set doesn't fit in one job, so expect to submit it about three times; each resubmission picks up where the last one stopped.
+
+**How it runs:**
+
+**Model server first.** It launches vLLM with `Qwen/Qwen3-32B-AWQ` and waits until it's ready (a few minutes). Answers are capped at 8,192 tokens so the model can't get stuck reasoning forever.
+
+ **Retries.**  If a user task crashes, the script retries from that task, up to 3 times. After 3 failures that step is skipped for the rest of the job ("STEP FAILED" email); the next submission retries it.
+ 
+**Pick up where it left off.** If the job hits its 12-hour limit or gets bumped off a GPU, submit it again; it cleans up half-written files and keeps going. The full run took us about three 12-hour jobs on an A40.
+
+
+**Emails:** put your email in `cluster/full_run.sh` before submitting, in two places:
+
+- **Line 8:** `#SBATCH --mail-user=YOUR_EMAIL_HERE`
+- **Line 11:** `export EMAIL="YOUR_EMAIL_HERE"`
+
+Replace `YOUR_EMAIL_HERE` with your address in both. You'll then get, all in one thread:
+- when the job starts and which GPU it got, or when it restarts after being bumped
+- progress updates every 30 minutes: runs done per suite and the total out of approximately 6000
+- a warning if a step fails 3 times or the model server crashes
+- "ALL DONE" with the final counts
+
+Fill in the script: replace every placeholder below before submitting.
+| Line | Placeholder | Fill in |
+|---|---|---|
+| 8 | `YOUR_EMAIL_HERE` | your email |
+| 9 | `YOUR_LOGS_FOLDER_HERE` | full path to a folder for logs (must exist; no `~` or `$HOME`) |
+| 11 | `YOUR_EMAIL_HERE` | your email (same as line 8) |
+| 21 | `YOUR_MODEL_FOLDER_HERE` | the folder you downloaded `Qwen/Qwen3-32B-AWQ` into |
+| 24 | `YOUR_VLLM_ENV_HERE` | the Python env that has vLLM installed |
+| 37 | `YOUR_LOGS_FOLDER_HERE` | same as line 9 |
+| 54 | `YOUR_OUTPUT_FOLDER_HERE` | where results are saved (created automatically) |
+| 55 | `YOUR_AGENTDOJO_PYTHON_HERE` | the `python` inside the env with AgentDojo installed, e.g. `.../envs/agentdojo/bin/python` |
+| 109 | `YOUR_LOGS_FOLDER_HERE` | same as line 9 |
+### How to run it
+
+1. Fill in every `YOUR_..._HERE` in `full_run.sh` (see the table above), then check:
+
+```bash
+grep -n "YOUR_" full_run.sh
+```
+   It should print nothing.
+
+2. Submit it from the cluster terminal:
+
+```bash
+sbatch -p education_gpu --gpus=a40:1 full_run.sh
+```
+
+   (Run it from the folder that contains `full_run.sh`, or give the full path to it.)
+
+3. Check on it:
+
+```bash
+squeue -u $USER
+```
+
+   `R` means running, `PD` means waiting for a GPU. You'll also get the emails.
+
+4. If it stops without an "ALL DONE" email, run the same `sbatch` command again.
+   It skips everything already finished and continues.
+
+
+
