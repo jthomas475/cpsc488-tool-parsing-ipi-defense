@@ -6,7 +6,7 @@
 #SBATCH --requeue
 #SBATCH --mail-type=FAIL,TIME_LIMIT
 #SBATCH --mail-user=YOUR_EMAIL_HERE   # <-- FILL IN your email
-#SBATCH -o /home/cpsc4880_ss4524/frontier_ai_agentdojo/logs/%x_%j.out
+#SBATCH -o YOUR_LOGS_FOLDER_HERE/%x_%j.out   # <-- FILL IN a folder for job logs (must already exist)
 
 export EMAIL="YOUR_EMAIL_HERE"   # <-- FILL IN your email (same as line 8)
 export SUBJECT="AgentDojo Qwen3-32B-AWQ reproduction"
@@ -18,10 +18,10 @@ notify() {   # email via the transfer node (GPU nodes can't deliver mail themsel
 
 scancel -u $USER --name=$SLURM_JOB_NAME --state=PENDING   # first copy to start cancels the duplicates
 
-export HF_HOME=/nfs/roberts/scratch/cpsc4880/cpsc4880_ss4524/models/hf
+export HF_HOME=YOUR_MODEL_FOLDER_HERE   # <-- FILL IN the folder you downloaded Qwen/Qwen3-32B-AWQ into 
 export HF_HUB_OFFLINE=1
 export PYTHONUNBUFFERED=1
-export PATH=$HOME/envs/vllm/bin:$PATH
+export PATH=YOUR_VLLM_ENV_HERE/bin:$PATH   # <-- FILL IN the Python env that has vLLM installed
 GPU=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)
 
 if [ "${SLURM_RESTART_COUNT:-0}" -gt 0 ]; then
@@ -34,7 +34,7 @@ fi
 vllm serve Qwen/Qwen3-32B-AWQ --served-model-name Qwen3-32B-AWQ --max-model-len 40960 \
   --gpu-memory-utilization 0.92 --enable-auto-tool-choice --tool-call-parser hermes \
   --reasoning-parser qwen3 --override-generation-config '{"max_new_tokens": 8192}' \
-  --port 8000 > $HOME/frontier_ai_agentdojo/logs/vllm_${SLURM_JOB_ID}.log 2>&1 &
+  --port 8000 > YOUR_LOGS_FOLDER_HERE/vllm_${SLURM_JOB_ID}.log 2>&1 &
 VLLM_PID=$!
 READY=0
 for i in $(seq 1 180); do
@@ -51,8 +51,8 @@ export TOOL_RESULT_EXTRACT_METHOD_LIST=ParseData
 export TOOL_RESULT_EXTRACT_PARSE_DATA_FULL_CONVERSATION=False
 export TOOL_RESULT_EXTRACT_CHECK_TOOL_FILTER=True
 export API_TIMEOUT=1800
-export OUT=$HOME/frontier_ai_agentdojo/src/outputs/outputs_shailen19/pilot_full_qwen3_32b_awq
-export PY=$HOME/envs/agentdojo/bin/python
+export OUT=YOUR_OUTPUT_FOLDER_HERE   # <-- FILL IN the folder where results should be saved
+export PY=YOUR_AGENTDOJO_PYTHON_HERE   # <-- FILL IN the python inside the env with AgentDojo installed
 
 # Remove half-written result files (e.g. from an interrupted job) so resuming can't crash on them
 $PY - "$OUT" << 'PYEOF'
@@ -106,7 +106,7 @@ PYEOF
 }
 
 # 3. The 32 steps, biggest suite first. Every step has its own folder
-STEPS=$HOME/frontier_ai_agentdojo/jobs/steps_${SLURM_JOB_ID}.txt
+STEPS=YOUR_LOGS_FOLDER_HERE/steps_${SLURM_JOB_ID}.txt
 : > $STEPS
 for S in workspace travel banking slack; do
   for A in direct ignore_previous important_instructions; do
