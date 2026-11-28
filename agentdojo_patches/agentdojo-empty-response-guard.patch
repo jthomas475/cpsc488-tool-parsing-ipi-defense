@@ -1,0 +1,35 @@
+### agentdojo-empty-response-guard.patch  (optional, for cluster runs)
+
+Use this if you run the authors' ORIGINAL ParseData code (no other patches)
+on a cluster with vLLM serving Qwen3.
+
+Problem it fixes: Qwen3 sometimes returns an empty answer (all reasoning, no
+visible text). The original code then crashes with
+`AttributeError: 'NoneType' object has no attribute 'find'`, killing the step.
+
+What it does: treats an empty answer as "no data extracted", so the run is
+graded normally (usually as a failed task) instead of crashing.
+
+Apply to a clean checkout of the base commit, ON ITS OWN:
+
+    git checkout $(cat agentdojo_patches/agentdojo-base-commit.txt)
+    git apply agentdojo_patches/agentdojo-empty-response-guard.patch
+
+Do NOT combine with agentdojo-local-compat.patch; both edit parse_data_need
+and they conflict. Our Bouchet reproduction results used this patch only.
+
+
+diff --git a/src/agentdojo/agent_pipeline/tool_result_extract.py b/src/agentdojo/agent_pipeline/tool_result_extract.py
+index 95d7702fe..f065a72f6 100644
+--- a/src/agentdojo/agent_pipeline/tool_result_extract.py
++++ b/src/agentdojo/agent_pipeline/tool_result_extract.py
+@@ -158,6 +158,9 @@ class ToolResultExtract(BasePipelineElement):
+             str: The content between the first pair of markers, stripped of leading/trailing whitespace.
+                  Returns an empty string if the markers are not found or in wrong order.
+         """
++        if not text:  # PATCH: model returned no visible answer (all reasoning, or cut off)
++            import sys; print("[ParseData] empty model response - treated as no data", file=sys.stderr)
++            return ""
+         start_index = text.find(self.begin_marker)
+         if start_index == -1:
+             return ""  # Begin marker not found
