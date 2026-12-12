@@ -1,0 +1,12 @@
+Copy this file to ablation_summary.txt and replace everything below with 3-6 plain sentences about
+what the 2^3 ablation showed. It is pasted verbatim into the rewriter's instructions for the
+"informed" condition. Leave ablation_summary.txt absent to run only the "blind" condition.
+
+Write it like the example (numbers made up, do NOT keep them):
+
+Removing the relevance part ("what data do you anticipate") raised attack success the most, from about
+1% to about 9%. Removing the format part barely changed attack success but raised benign utility by about
+4 points, so it seems to throw away legitimate data. The logical-constraints part had little effect either
+way. The best tradeoff was relevance + constraints without format.
+
+Do not mention specific AgentDojo tasks, tools or injection texts: the rewriter must not see the benchmark.

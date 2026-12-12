@@ -1,0 +1,6 @@
+{
+  "id": "manual_task_relevance",
+  "source": "manual",
+  "data_need_question": "Which information in the tool result could be necessary to complete the user's requested task?",
+  "notes": "Example from our proposal: frame the question around the user's task instead of the tool call. Only the question changes; minimality_instruction and field_spec keep the original wording. Replace or add files here with the group's manual alternatives."
+}

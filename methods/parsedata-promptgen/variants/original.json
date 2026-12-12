@@ -1,0 +1,5 @@
+{
+  "id": "original",
+  "source": "original",
+  "notes": "Yu et al.'s wording. No prompt keys set, so the patched code renders the exact original prompt."
+}

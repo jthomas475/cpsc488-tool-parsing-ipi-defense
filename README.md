@@ -86,3 +86,10 @@ squeue -u $USER
 
 
 
+
+### Model-generated ParseData prompts (`methods/parsedata-promptgen`)
+Compares hand-written ParseData questions with ones the model rewrites itself (TA suggestion).
+`agentdojo_patches/agentdojo-prompt-variants.patch` makes the question wording load from a JSON
+file (unset = the authors' exact prompt), `generate_prompts.py` has the model write variants, and
+`cluster/promptgen_run.sh` generates, screens and fully evaluates them on Bouchet. See
+`methods/parsedata-promptgen/README.md` for the workflow.
