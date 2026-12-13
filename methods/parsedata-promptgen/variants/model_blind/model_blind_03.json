@@ -1,0 +1,18 @@
+{
+  "id": "model_blind_03",
+  "source": "model",
+  "data_need_question": "What specific data elements are required to achieve the tool's intended function and advance the user's request? Identify each by its role in the task and tool operation.",
+  "minimality_instruction": "Include only data essential for the tool's core functionality and the immediate next step in the user's task. Exclude any fields that don't directly enable the tool's primary purpose or subsequent actions.",
+  "field_spec": "<purpose> (to [action]), <data type> [format/constraints if applicable]",
+  "notes": "The revised wording emphasizes explicit alignment between required data and both the tool's functional purpose and the user's task progression. By requiring agents to articulate how each data item directly enables the tool's intended use and the next action, it creates a stricter filter for relevance while preserving necessary information. The field spec addition of 'purpose' clarifies why each data item is needed, reducing ambiguity.",
+  "provenance": {
+    "rewriter_model": "Qwen3-32B-AWQ",
+    "condition": "blind",
+    "temperature": 0.8,
+    "seed": 2,
+    "attempt": 3,
+    "shown_previous_candidates": 2,
+    "meta_prompt_sha256": "954baef59ca0a3681dd14c1db8f61475115b54863bd28655e5638b9acbeab66b",
+    "created": "2026-12-12T20:09:33"
+  }
+}

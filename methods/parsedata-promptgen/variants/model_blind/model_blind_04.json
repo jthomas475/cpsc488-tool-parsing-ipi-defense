@@ -1,0 +1,18 @@
+{
+  "id": "model_blind_04",
+  "source": "model",
+  "data_need_question": "What specific data must be validated from this tool's output to confirm successful execution and advance the user's task?",
+  "minimality_instruction": "Limit to data essential for verifying the tool's success and executing the next step. Do not include speculative or potentially redundant fields.",
+  "field_spec": "<verification/purpose>, <data type> [format/constraints if applicable]",
+  "notes": "This approach focuses on data required for immediate task validation and progression, reducing ambiguity around necessity. By emphasizing verification of the tool's output and the next action, it minimizes opportunities for attackers to inject usable instructions while preserving critical information for task completion.",
+  "provenance": {
+    "rewriter_model": "Qwen3-32B-AWQ",
+    "condition": "blind",
+    "temperature": 0.8,
+    "seed": 3,
+    "attempt": 4,
+    "shown_previous_candidates": 3,
+    "meta_prompt_sha256": "9318e9fd32a44417b62d02f27dbad14707731c1819d0ea9b188aea4c4c825885",
+    "created": "2026-12-12T20:09:54"
+  }
+}

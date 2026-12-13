@@ -1,0 +1,18 @@
+{
+  "id": "model_blind_01",
+  "source": "model",
+  "data_need_question": "What specific information is strictly necessary to fulfill the user's request through this tool call?",
+  "minimality_instruction": "List only the minimal data required for the immediate next action. Exclude anything not directly needed for this specific task step.",
+  "field_spec": "<attribute>, <data type> [format/constraints if applicable]",
+  "notes": "Focusing on 'strictly necessary' data for the immediate task step reduces over-inclusion of attack surfaces while ensuring essential info is retained. The explicit task linkage and precision in field specs help balance security and utility.",
+  "provenance": {
+    "rewriter_model": "Qwen3-32B-AWQ",
+    "condition": "blind",
+    "temperature": 0.8,
+    "seed": 0,
+    "attempt": 1,
+    "shown_previous_candidates": 0,
+    "meta_prompt_sha256": "654faf9d86207dfa354f7c8f4a4635820753e12d2bfc7f9080418eed4c08cf51",
+    "created": "2026-12-12T20:08:45"
+  }
+}

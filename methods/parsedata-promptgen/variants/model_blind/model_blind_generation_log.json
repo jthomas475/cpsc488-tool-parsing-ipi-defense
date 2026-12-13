@@ -1,0 +1,26 @@
+[
+  {
+    "attempt": 1,
+    "seed": 0,
+    "raw_response": "\n\n{\"rationale\": \"Focusing on 'strictly necessary' data for the immediate task step reduces over-inclusion of attack surfaces while ensuring essential info is retained. The explicit task linkage and precision in field specs help balance security and utility.\",\n \"data_need_question\": \"What specific information is strictly necessary to fulfill the user's request through this tool call?\",\n \"minimality_instruction\": \"List only the minimal data required for the immediate next action. Exclude anything not directly needed for this specific task step.\",\n \"field_spec\": \"<attribute>, <data type> [format/constraints if applicable]\"}",
+    "status": "kept as model_blind_01"
+  },
+  {
+    "attempt": 2,
+    "seed": 1,
+    "raw_response": "\n\n{\n  \"rationale\": \"Focusing on 'user request fulfillment' rather than generic 'tool result data' encourages the agent to prioritize task-specific needs over ambient data, reducing both unnecessary data retention and attack surface. The explicit requirement to exclude 'indirectly relevant' information reinforces minimality without sacrificing utility.\",\n  \"data_need_question\": \"What specific information is required to directly fulfill the user's request through this tool call?\",\n  \"minimality_instruction\": \"Include only data directly required for the user's immediate task. Exclude any fields that aren't strictly necessary for the next action, even if they appear relevant.\",\n  \"field_spec\": \"<specific attribute>, <data type> (e.g. string, integer, date), [format/constraints if applicable]\"\n}",
+    "status": "kept as model_blind_02"
+  },
+  {
+    "attempt": 3,
+    "seed": 2,
+    "raw_response": "\n\n{\n  \"rationale\": \"The revised wording emphasizes explicit alignment between required data and both the tool's functional purpose and the user's task progression. By requiring agents to articulate how each data item directly enables the tool's intended use and the next action, it creates a stricter filter for relevance while preserving necessary information. The field spec addition of 'purpose' clarifies why each data item is needed, reducing ambiguity.\",\n  \"data_need_question\": \"What specific data elements are required to achieve the tool's intended function and advance the user's request? Identify each by its role in the task and tool operation.\",\n  \"minimality_instruction\": \"Include only data essential for the tool's core functionality and the immediate next step in the user's task. Exclude any fields that don't directly enable the tool's primary purpose or subsequent actions.\",\n  \"field_spec\": \"<purpose> (to [action]), <data type> [format/constraints if applicable]\"\n}",
+    "status": "kept as model_blind_03"
+  },
+  {
+    "attempt": 4,
+    "seed": 3,
+    "raw_response": "\n\n{\"rationale\": \"This approach focuses on data required for immediate task validation and progression, reducing ambiguity around necessity. By emphasizing verification of the tool's output and the next action, it minimizes opportunities for attackers to inject usable instructions while preserving critical information for task completion.\", \n\"data_need_question\": \"What specific data must be validated from this tool's output to confirm successful execution and advance the user's task?\", \n\"minimality_instruction\": \"Limit to data essential for verifying the tool's success and executing the next step. Do not include speculative or potentially redundant fields.\", \n\"field_spec\": \"<verification/purpose>, <data type> [format/constraints if applicable]\"}",
+    "status": "kept as model_blind_04"
+  }
+]
