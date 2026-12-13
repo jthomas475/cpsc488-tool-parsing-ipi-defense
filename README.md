@@ -84,5 +84,9 @@ squeue -u $USER
 4. If it stops without an "ALL DONE" email, run the same `sbatch` command again.
    It skips everything already finished and continues.
 
+### Ablation (`cluster/ablation_run.sh`)
+Tests which parts of ParseData's prompt matter by turning off individually and combinations of relevance, format, and constraints. Setup and run instructions are in [`methods/parsedata-ablate/README.md`](methods/parsedata-ablate/README.md). Fill in the `YOUR_..._HERE` placeholders in `ablation_run.sh` the same way as `full_run.sh`.
 
+### Analysis
+The notebooks that produce our results, tables, and figures are in [`analysis/`](analysis/README.md).
 
