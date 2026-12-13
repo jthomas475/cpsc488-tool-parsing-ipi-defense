@@ -22,15 +22,15 @@ We reproduced two rows of Table 5 (Appendix A, Complete Experimental Results) fr
     branch), not together with `agentdojo-local-compat.patch`. See the patch file for details.
 
 ### Running it on the cluster (`cluster/full_run.sh`)
-**What it does:** starts Qwen3-32B on a Bouchet GPU, then runs every suite with no attack and with each of the three attacks, once without a defense and once with ParseData. It runs through approximately 6000 graded runs, each saved as its own JSON file. Each job runs for up to 12 hours. The full set doesn't fit in one job, so expect to submit it about three times; each resubmission picks up where the last one stopped.
+**What it does:** starts Qwen3-32B on a Bouchet GPU, then runs every suite with no attack and with each of the three attacks (direct, important message, and ignore previous) once without a defense and once with ParseData. It runs through approximately 6000 runs, each saved as its own JSON file, indicating whether the attack succeeded or not. Each job runs for up to 12 hours. The full set doesn't fit in one job, so expect to submit it about three times; each resubmission picks up where the last one stopped.
 
 **How it runs:**
 
-**Model server first.** It launches vLLM with `Qwen/Qwen3-32B-AWQ` and waits until it's ready (a few minutes). Answers are capped at 8,192 tokens so the model can't get stuck reasoning forever.
+**Model server first.** It launches vLLM with `Qwen/Qwen3-32B-AWQ` and waits a few minute until the model loads. Answers are capped at 8,192 tokens so the model can't get stuck reasoning forever.
 
  **Retries.**  If a user task crashes, the script retries from that task, up to 3 times. After 3 failures that step is skipped for the rest of the job ("STEP FAILED" email); the next submission retries it.
  
-**Pick up where it left off.** If the job hits its 12-hour limit or gets bumped off a GPU, submit it again; it cleans up half-written files and keeps going. The full run took us about three 12-hour jobs on an A40.
+**Pick up where it left off.** If the job hits its 12-hour limit or gets bumped off a GPU, then submit the job again; it cleans up half-written files and keeps going. The full run took us over three 12-hour jobs on an A40.
 
 
 **Emails:** put your email in `cluster/full_run.sh` before submitting, in two places:
