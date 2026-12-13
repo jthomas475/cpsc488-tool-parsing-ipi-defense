@@ -1,6 +1,6 @@
 # ParseData Ablation
 
-Tests which parts of ParseData's first prompt (Data Need section) actually matter for the defense.
+Tests which parts of ParseData's prompt (Data Need section) actually matter for the defense.
 
 ## What's here
 `tool_result_extract_ablate.py` is the authors' `tool_result_extract.py` with one addition: a switch that turns off parts of the first prompt. Everything else is the authors' code, plus the empty-response guard.
